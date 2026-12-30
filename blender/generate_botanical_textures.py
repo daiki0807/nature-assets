@@ -325,10 +325,95 @@ def gen_hydrangea_floret():
     norm.save(os.path.join(TEX_DIR, "hydrangea_floret_normal.png"))
 
 
+def gen_bark_texture(prefix, base_rgb, furrow_rgb, lenticels=False, moss=False, seed=10):
+    """Generates rich 512x512 fissured tree bark albedo & tangent-space normal map."""
+    S = 512
+    col = Image.new("RGB", (S, S), base_rgb)
+    hgt = Image.new("L", (S, S), 145)
+    cd = ImageDraw.Draw(col, "RGBA")
+    hd = ImageDraw.Draw(hgt)
+    rng = random.Random(seed)
+
+    # Vertical furrowed bark ridges and deep dark crevices
+    for _ in range(360):
+        x = rng.randint(0, S - 1)
+        is_ridge = rng.random() > 0.48
+        w = rng.randint(3, 11)
+        if is_ridge:
+            c = (min(255, base_rgb[0] + 28), min(255, base_rgb[1] + 22), min(255, base_rgb[2] + 16), 165)
+            hv = rng.randint(195, 245)
+        else:
+            c = (furrow_rgb[0], furrow_rgb[1], furrow_rgb[2], 210)
+            hv = rng.randint(25, 75)
+
+        pts = []
+        cx = float(x)
+        for y in range(0, S + 32, 32):
+            cx += rng.uniform(-6.0, 6.0)
+            pts.append((cx, y))
+        cd.line(pts, fill=c, width=w)
+        hd.line(pts, fill=hv, width=w)
+
+    # Characteristic horizontal pale lenticel rings for Sakura cherry bark (皮目)
+    if lenticels:
+        for _ in range(130):
+            lx = rng.randint(0, S - 40)
+            ly = rng.randint(0, S - 4)
+            ll = rng.randint(18, 52)
+            cd.rectangle((lx, ly, lx + ll, ly + 4), fill=(155, 118, 102, 160))
+            hd.rectangle((lx, ly, lx + ll, ly + 4), fill=235)
+
+    # Subtle olive forest moss patches near crevices
+    if moss:
+        for _ in range(60):
+            mx, my = rng.randint(0, S), rng.randint(0, S)
+            mr = rng.randint(8, 24)
+            cd.ellipse((mx - mr, my - mr, mx + mr, my + mr), fill=(62, 92, 42, 75))
+
+    # Fine organic wood grain noise
+    arr = np.asarray(col, dtype=np.float32)
+    n = np.random.default_rng(seed + 77).normal(0, 8.0, size=(S, S, 1))
+    col = Image.fromarray(np.clip(arr + n, 0, 255).astype(np.uint8), mode="RGB")
+
+    norm = height_to_normal(hgt.filter(ImageFilter.GaussianBlur(1.0)), strength=3.8)
+    col.save(os.path.join(TEX_DIR, f"{prefix}_albedo.png"))
+    norm.save(os.path.join(TEX_DIR, f"{prefix}_normal.png"))
+
+
+def gen_bamboo_culm_texture():
+    """Generates rich glossy green segmented bamboo culm albedo & normal map."""
+    S = 512
+    col = Image.new("RGB", (S, S), (72, 122, 48))
+    hgt = Image.new("L", (S, S), 140)
+    cd = ImageDraw.Draw(col, "RGBA")
+    hd = ImageDraw.Draw(hgt)
+    rng = random.Random(88)
+
+    for _ in range(240):
+        x = rng.randint(0, S - 1)
+        bright = rng.random() > 0.48
+        c = (118, 166, 72, 75) if bright else (44, 82, 30, 85)
+        cd.line([(x, 0), (x, S)], fill=c, width=rng.randint(1, 3))
+        hd.line([(x, 0), (x, S)], fill=175 if bright else 110, width=2)
+
+    # Subtle pale bamboo node bands
+    for ny in (128, 256, 384):
+        cd.rectangle((0, ny - 5, S, ny + 5), fill=(158, 182, 102, 180))
+        hd.rectangle((0, ny - 4, S, ny + 4), fill=240)
+
+    norm = height_to_normal(hgt.filter(ImageFilter.GaussianBlur(0.8)), strength=2.2)
+    col.save(os.path.join(TEX_DIR, "bamboo_culm_albedo.png"))
+    norm.save(os.path.join(TEX_DIR, "bamboo_culm_normal.png"))
+
+
 if __name__ == "__main__":
     gen_broadleaf_sprig()
     gen_cedar_frond()
     gen_sakura_sprig()
     gen_bamboo_fan()
     gen_hydrangea_floret()
-    print("GENERATED_ALL_BOTANICAL_TEXTURES_OK")
+    gen_bark_texture("bark_broadleaf", (102, 76, 52), (48, 34, 22), moss=True, seed=11)
+    gen_bark_texture("bark_cedar", (118, 66, 44), (54, 28, 18), seed=12)
+    gen_bark_texture("bark_sakura", (84, 58, 52), (38, 24, 22), lenticels=True, seed=13)
+    gen_bamboo_culm_texture()
+    print("GENERATED_ALL_BOTANICAL_AND_BARK_TEXTURES_OK")

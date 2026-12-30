@@ -137,12 +137,53 @@ def make_botanical_alpha_material(name, albedo_file, normal_file, roughness=0.52
     return mat
 
 
+def make_textured_wood_material(name, albedo_file, normal_file, roughness=0.88, normal_strength=1.25):
+    """Creates a glTF-2.0-native UV-mapped wood bark / bamboo culm PBR material (never turns white in Three.js/Unity)."""
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nodes = nt.nodes
+    links = nt.links
+    nodes.clear()
+
+    out = nodes.new("ShaderNodeOutputMaterial")
+    out.location = (520, 0)
+    bsdf = nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.location = (200, 0)
+    bsdf.inputs["Roughness"].default_value = roughness
+    bsdf.inputs["Metallic"].default_value = 0.0
+    links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+
+    tex_a = nodes.new("ShaderNodeTexImage")
+    tex_a.location = (-260, 180)
+    img_a = bpy.data.images.load(os.path.join(TEX_DIR, albedo_file), check_existing=True)
+    img_a.colorspace_settings.name = "sRGB"
+    img_a.pack()
+    tex_a.image = img_a
+    links.new(tex_a.outputs["Color"], bsdf.inputs["Base Color"])
+
+    tex_n = nodes.new("ShaderNodeTexImage")
+    tex_n.location = (-360, -180)
+    img_n = bpy.data.images.load(os.path.join(TEX_DIR, normal_file), check_existing=True)
+    img_n.colorspace_settings.name = "Non-Color"
+    img_n.pack()
+    tex_n.image = img_n
+
+    nm = nodes.new("ShaderNodeNormalMap")
+    nm.location = (-60, -180)
+    nm.inputs["Strength"].default_value = normal_strength
+    links.new(tex_n.outputs["Color"], nm.inputs["Color"])
+    links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
+
+    return mat
+
+
 def create_materials():
     return {
-        "bark_broadleaf": make_solid_pbr_material("Mat_Bark_Broadleaf", (0.22, 0.16, 0.11), roughness=0.92, bump_scale=24.0, bump_strength=0.52),
-        "bark_cedar": make_solid_pbr_material("Mat_Bark_Cedar", (0.26, 0.13, 0.09), roughness=0.90, bump_scale=30.0, bump_strength=0.55),
-        "bark_sakura": make_solid_pbr_material("Mat_Bark_Sakura", (0.18, 0.12, 0.11), roughness=0.82, bump_scale=22.0, bump_strength=0.40),
-        "bamboo_culm": make_solid_pbr_material("Mat_Bamboo_Culm", (0.18, 0.34, 0.11), roughness=0.30, bump_scale=42.0, bump_strength=0.10),
+        "bark_broadleaf": make_textured_wood_material("Mat_Bark_Broadleaf", "bark_broadleaf_albedo.png", "bark_broadleaf_normal.png", roughness=0.90, normal_strength=1.35),
+        "bark_cedar": make_textured_wood_material("Mat_Bark_Cedar", "bark_cedar_albedo.png", "bark_cedar_normal.png", roughness=0.90, normal_strength=1.40),
+        "bark_sakura": make_textured_wood_material("Mat_Bark_Sakura", "bark_sakura_albedo.png", "bark_sakura_normal.png", roughness=0.82, normal_strength=1.25),
+        "bamboo_culm": make_textured_wood_material("Mat_Bamboo_Culm", "bamboo_culm_albedo.png", "bamboo_culm_normal.png", roughness=0.34, normal_strength=0.95),
         "granite_moss": make_solid_pbr_material("Mat_Granite_Moss", (0.36, 0.38, 0.39), roughness=0.88, bump_scale=22.0, bump_strength=0.65),
         # High-detail alpha-cutout botanical sprig materials!
         "foliage_broadleaf": make_botanical_alpha_material("Mat_Foliage_Broadleaf", "broadleaf_sprig_albedo.png", "broadleaf_sprig_normal.png", roughness=0.48, subsurface=0.28, tint_with_vcol=True),
@@ -154,9 +195,13 @@ def create_materials():
 
 
 def add_tapered_tube(bm, color_layer, pts, r0, r1, segs=8, base_col=(0.2, 0.15, 0.1), noise_amp=0.08, flare=False):
+    uv_layer = bm.loops.layers.uv.verify()
     rings = []
     n_pts = len(pts)
+    cum_len = 0.0
     for i, p in enumerate(pts):
+        if i > 0:
+            cum_len += (pts[i] - pts[i - 1]).length
         t = i / max(1, n_pts - 1)
         if i == 0:
             tangent = (pts[1] - pts[0]).normalized()
@@ -181,16 +226,20 @@ def add_tapered_tube(bm, color_layer, pts, r0, r1, segs=8, base_col=(0.2, 0.15, 
             local_r = r * (1.0 + n_val * noise_amp)
             v = bm.verts.new(p + dir_v * local_r)
             ring.append(v)
-        rings.append((ring, t))
+        rings.append((ring, cum_len * 0.55))
 
     for i in range(len(rings) - 1):
-        r_a, _ = rings[i]
-        r_b, _ = rings[i + 1]
+        r_a, v_a = rings[i]
+        r_b, v_b = rings[i + 1]
         for s in range(segs):
             sn = (s + 1) % segs
+            u0 = s / segs
+            u1 = (s + 1) / segs
             f = bm.faces.new((r_a[s], r_a[sn], r_b[sn], r_b[s]))
             f.smooth = True
-            for loop in f.loops:
+            uvs = ((u0, v_a), (u1, v_a), (u1, v_b), (u0, v_b))
+            for loop, uv in zip(f.loops, uvs):
+                loop[uv_layer].uv = uv
                 vp = loop.vert.co
                 nv = noise.noise(vp * 3.8) * 0.18
                 ao = min(1.0, 0.72 + vp.z * 0.14)
@@ -203,11 +252,12 @@ def add_tapered_tube(bm, color_layer, pts, r0, r1, segs=8, base_col=(0.2, 0.15, 
                 loop[color_layer] = c
 
     if len(rings) > 0:
-        tip_ring, _ = rings[-1]
+        tip_ring, v_tip = rings[-1]
         if len(tip_ring) >= 3:
             f = bm.faces.new(tip_ring)
             f.smooth = True
             for loop in f.loops:
+                loop[uv_layer].uv = (0.5, v_tip)
                 loop[color_layer] = (*base_col, 1.0)
 
 
@@ -756,17 +806,18 @@ def main():
     bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
     print(f"[SAVED] {BLEND_PATH}")
 
-    # Render wide showcase
-    bpy.context.scene.camera = cam_wide
-    bpy.context.scene.render.filepath = RENDER_PATH
-    bpy.ops.render.render(write_still=True)
-    print(f"[RENDERED] {RENDER_PATH}")
+    if not os.environ.get("SKIP_CYCLES"):
+        # Render wide showcase
+        bpy.context.scene.camera = cam_wide
+        bpy.context.scene.render.filepath = RENDER_PATH
+        bpy.ops.render.render(write_still=True)
+        print(f"[RENDERED] {RENDER_PATH}")
 
-    # Render close-up of petals & veined leaves
-    bpy.context.scene.camera = cam_close
-    bpy.context.scene.render.filepath = CLOSEUP_PATH
-    bpy.ops.render.render(write_still=True)
-    print(f"[RENDERED] {CLOSEUP_PATH}")
+        # Render close-up of petals & veined leaves
+        bpy.context.scene.camera = cam_close
+        bpy.context.scene.render.filepath = CLOSEUP_PATH
+        bpy.ops.render.render(write_still=True)
+        print(f"[RENDERED] {CLOSEUP_PATH}")
 
 
 if __name__ == "__main__":
