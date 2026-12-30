@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>自然・樹木 3Dアセットビューア (GLB Exporter)</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="viewport" aria-label="自然3Dアセットプレビュー"></div>
+
+  <aside class="panel" aria-label="コントロールパネル">
+    <header class="panel-header">
+      <div class="title-row">
+        <h1>自然・樹木 3Dアセット</h1>
+        <span class="scale-badge">1 unit = 1 m</span>
+      </div>
+      <p class="subtitle">公園・神社・街並み緑化向け PBR 自然パーツ（全6種）</p>
+    </header>
+
+    <section class="section">
+      <h2>自然アセット選択</h2>
+      <div id="part-buttons" class="part-grid" role="group" aria-label="自然パーツ切り替え"></div>
+    </section>
+
+    <section class="section">
+      <h2>ライティング・影プリセット</h2>
+      <div id="mood-buttons" class="mood-grid" role="group" aria-label="ライティング切り替え">
+        <button type="button" class="mood-btn active" data-mood="morning">朝もや</button>
+        <button type="button" class="mood-btn" data-mood="day">晴天</button>
+        <button type="button" class="mood-btn" data-mood="sunset">夕暮れ</button>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>表示コントロール</h2>
+      <div class="toggle-list">
+        <label class="toggle-row">
+          <span>ワイヤーフレーム表示</span>
+          <input type="checkbox" id="wireframe-toggle" />
+        </label>
+        <label class="toggle-row">
+          <span>グリッド・軸ヘルパー</span>
+          <input type="checkbox" id="helpers-toggle" checked />
+        </label>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>書き出し (Unity / Blender)</h2>
+      <button id="export-glb-btn" class="export-btn" type="button">
+        選択中パーツを .glb ダウンロード
+      </button>
+      <p id="export-status" class="status-text" aria-live="polite"></p>
+    </section>
+
+    <section class="section info-card" aria-label="アセット仕様">
+      <h2 id="info-title">-</h2>
+      <dl class="meta-list">
+        <div>
+          <dt>原点 (0,0,0)</dt>
+          <dd id="info-origin">-</dd>
+        </div>
+        <div>
+          <dt>実寸 (W×H×D)</dt>
+          <dd id="info-size">-</dd>
+        </div>
+        <div>
+          <dt>メッシュ / 三角形</dt>
+          <dd id="info-stats">-</dd>
+        </div>
+        <div>
+          <dt>配置用途</dt>
+          <dd id="info-usage">-</dd>
+        </div>
+      </dl>
+    </section>
+
+    <footer class="legend">
+      <span>左ドラッグ: 回転</span>
+      <span>右ドラッグ: 移動</span>
+      <span>ホイール: ズーム</span>
+      <span class="axes-legend">
+        <i class="axis-x">X</i>
+        <i class="axis-y">Y</i>
+        <i class="axis-z">Z</i>
+        (1マス = 1.0m)
+      </span>
+    </footer>
+  </aside>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
